@@ -1,0 +1,89 @@
+import http from "node:http";
+import express from "express";
+import { Server } from "socket.io";
+import taskRouter from "./routes/tasks.js";
+import userRouter from "./routes/users.js";
+import authRouter from "./routes/auth.js";
+import cors from "cors";
+import mongoose from "mongoose";
+import requireAuth from "./middlewares/auth.js";
+import aiRouter from "./routes/ai.js";
+import workspaceRouter from "./routes/workSpace.js";
+import socketAuth from "./sockets/socketAuth.js";
+import socketHandler from "./sockets/socketHandler.js";
+import createWorkspaceHandler from "./sockets/workspaceHandler.js";
+import Logger from "./config/logger.js";
+
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+const workspaceSockets = createWorkspaceHandler(io);
+
+io.use(socketAuth); // Apply the socketAuth middleware to all incoming connections
+socketHandler(io, workspaceSockets);
+app.set("workspaceHandler", workspaceSockets);
+
+
+app.use(express.json()); // Builtin middle to parse the JSON to JS objects to process the data
+app.use(cors());
+
+app.use((req, res, next) => {
+  const startedAt = Date.now();
+  res.on("finish", () => {
+    Logger.http("HTTP request", {
+      method: req.method,
+      path: req.originalUrl,
+      statusCode: res.statusCode,
+      durationMs: Date.now() - startedAt,
+    });
+  });
+  next();
+});
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    application: "PulseWorks AI",
+    status: "running",
+  });
+});
+
+app.use("/api/tasks", requireAuth, taskRouter);
+app.use("/api/users", userRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/ai", requireAuth,aiRouter);
+app.use("/api/workspaces", requireAuth, workspaceRouter);
+
+app.get("/", (req, res) => {
+  res.json({
+    Name: "Ezhil",
+  });
+});
+
+app.use((error, req, res, next) => {
+  Logger.error("Unhandled request error", {
+    method: req.method,
+    path: req.originalUrl,
+    error,
+  });
+
+  if (res.headersSent) return next(error);
+  return res.status(500).json({ message: "Internal server error." });
+});
+
+mongoose
+  .connect(process.env.MONGO_URL)
+  .then(() => {
+    Logger.info("MongoDB connected");
+    server.listen(3000, () => {
+      Logger.info("API and Socket.IO running at http://localhost:3000");
+    });
+  })
+  .catch((error) => {
+    Logger.error("Could not start the application", { error });
+    process.exit(1);
+  });
+
+
+
+

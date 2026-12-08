@@ -1,0 +1,16 @@
+# Dependencies and build output
+**/node_modules/
+frontend/dist/
+coverage/
+
+# Local environment and credentials
+**/.env
+**/.env.*
+!**/.env.example
+postman/globals/
+
+# Runtime logs
+**/*.log
+
+# Local Postman workspace settings
+.postman/
