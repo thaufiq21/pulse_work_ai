@@ -17,7 +17,18 @@ import Logger from "./config/logger.js";
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error("Origin not allowed by CORS"));
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+};
+const io = new Server(server, { cors: corsOptions });
 const workspaceSockets = createWorkspaceHandler(io);
 
 io.use(socketAuth); // Apply the socketAuth middleware to all incoming connections
@@ -26,7 +37,7 @@ app.set("workspaceHandler", workspaceSockets);
 
 
 app.use(express.json()); // Builtin middle to parse the JSON to JS objects to process the data
-app.use(cors());
+app.use(cors(corsOptions));
 
 app.use((req, res, next) => {
   const startedAt = Date.now();
@@ -75,8 +86,9 @@ mongoose
   .connect(process.env.MONGO_URL)
   .then(() => {
     Logger.info("MongoDB connected");
-    server.listen(3000, () => {
-      Logger.info("API and Socket.IO running at http://localhost:3000");
+    const port = Number(process.env.PORT) || 3000;
+    server.listen(port, "0.0.0.0", () => {
+      Logger.info(`API and Socket.IO listening on port ${port}`);
     });
   })
   .catch((error) => {
